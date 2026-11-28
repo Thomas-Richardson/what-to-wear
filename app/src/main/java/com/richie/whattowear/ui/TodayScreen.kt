@@ -79,6 +79,10 @@ fun TodayScreen(vm: MainViewModel, onUseMyLocation: () -> Unit, onLogOutfit: () 
 
         when {
             summary != null && cards.isNotEmpty() -> {
+                // The weather service is down, so this is the saved forecast: say so, and from when.
+                vm.forecastNote?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                }
                 WeatherCard(summary)
                 OutfitCards(cards) { items ->
                     vm.startLogFromSuggestion(items)

@@ -105,6 +105,14 @@ The logs are a table in a Markdown note, and the app's own clothes are a small J
 
 Open-Meteo applies one fixed time offset to a whole response, so its local times are an hour wrong after the clocks change. The app asks for times as plain timestamps and converts them with the place's real time zone. A test checks the evening of 1 November 2026, the night US clocks went back.
 
+## When the weather service is down
+
+On 14 November 2026 Open-Meteo's forecast server stopped finishing secure connections, on and off for about an hour. The app tried once, waited up to 15 seconds and showed "Couldn't reach the weather service", which Richie saw twice. Other people reported Open-Meteo outages around then too. So since 0.13:
+
+- **It tries again by itself.** Up to three tries, a second and then three seconds apart, with shorter waits per try (8 seconds to connect, 10 to read). It doesn't retry when the service turns the request down (errors 400 to 499), because the same request gets the same answer.
+- **It keeps the last forecast.** Every forecast it gets is saved on the phone, exactly as the service sent it. If the service still doesn't answer, the Today tab shows the saved one for the same place (within about 5 km) as long as it still covers today, at most 36 hours old, with a line saying so and from when. A forecast for another place is never shown under an error.
+- **The message says what happened.** Offline, not answering, having problems (errors 500 and up) and turning the request down each get their own words. Before 0.13 every network or file error read "Couldn't reach the weather service", even a note that didn't save, which pointed at the wrong problem.
+
 ## How it's tested
 
 The tests never go online. Weather replies are real ones from Open-Meteo, saved once and checked against figures worked out separately in Python, so a test can't fail because the internet is down or the weather changed. The saved replies cover the weekend the UK clocks went back, because clock changes have caught the app out before.
