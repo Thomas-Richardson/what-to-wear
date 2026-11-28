@@ -1,5 +1,10 @@
 package com.richie.whattowear
 
+import java.net.UnknownHostException
+import com.richie.whattowear.model.WeatherUnavailable
+import android.util.Log
+import com.richie.whattowear.model.WeatherTrouble
+import com.richie.whattowear.data.ForecastStore
 import com.richie.whattowear.model.Release
 import com.richie.whattowear.model.UpdateCheck
 import com.richie.whattowear.update.Updater
@@ -81,6 +86,7 @@ data class LogDraft(
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val store = LogStore(app)
     private val settings = Settings(app)
+    private val forecastStore = ForecastStore(app)
     private val clothesStore = CustomClothesStore(app)
     private val noteStore = NoteStore(app)
 
@@ -117,6 +123,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var forecast by mutableStateOf<HourlyForecast?>(null)
         private set
     private var fetchedAt: Instant? = null
+
+    /** Set while the Today tab is showing the saved forecast because the weather service isn't answering. */
+    var forecastNote by mutableStateOf<String?>(null)
+        private set
     var loading by mutableStateOf(false)
         private set
     var error by mutableStateOf<String?>(null)
@@ -353,9 +363,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 val p = place ?: throw Problem("Choose a place to see the weather.")
-                forecast = WeatherClient.forecast(p.latitude, p.longitude)
-                fetchedAt = Instant.now()
-                WidgetUpdates.refreshNow(getApplication())
+                try {
+                    val reply = WeatherClient.forecastReply(p.latitude, p.longitude)
+                    forecast = WeatherClient.parseForecast(reply)
+                    fetchedAt = Instant.now()
+                    forecastNote = null
+                    // Kept for next time the service is down. Saving it must never stop the forecast showing.
+                    runCatching { withContext(Dispatchers.IO) { forecastStore.save(p, reply) } }
+                        .onFailure { Log.w("WhatToWear", "Couldn't save the forecast for later", it) }
+                    WidgetUpdates.refreshNow(getApplication())
+                } catch (e: IOException) {
+                    // The service didn't answer, even after trying again: show the last forecast for this
+                    // place if it still covers today, with a line saying how old it is.
+                    val saved = withContext(Dispatchers.IO) { runCatching { forecastStore.load() }.getOrNull() }
+                        ?.takeIf { it.usableFor(p, Instant.now()) }
+                    val old = saved?.let { runCatching { WeatherClient.parseForecast(it.reply) }.getOrNull() }
+                    if (saved == null || old == null) {
+                        forecast = null // never leave another place's forecast on screen under an error
+                        forecastNote = null
+                        throw e
+                    }
+                    forecast = old
+                    fetchedAt = saved.fetchedAt
+                    // Can't even find the service's address: most likely the phone itself is offline.
+                    val offline = (e as? WeatherUnavailable)?.cause is UnknownHostException
+                    forecastNote = saved.note(Instant.now(), ZoneId.systemDefault(), offline)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -535,9 +568,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun searchPlaces(query: String): List<Place> = WeatherClient.searchPlaces(query)
 
-    private fun friendly(e: Exception) = when (e) {
+    /** Weather problems say what really happened; anything else (a note that didn't save, say) gets its own words. */
+    private fun friendly(e: Exception) = WeatherTrouble.messageOrNull(e) ?: when (e) {
         is Problem, is NoTableException -> e.message.orEmpty()
-        is IOException -> "Couldn't reach the weather service. Check your internet and try again."
+        is IOException -> e.message ?: "Couldn't read or save your note."
         else -> "Something went wrong: ${e.message}"
     }
 

@@ -10,6 +10,7 @@ Read `README.md` for how the app works and `docs/why.md` for why it is built thi
 - **Keep his four columns first, and never rename any column.** The app and his `note-temperature` skill both find the table by its Temperature heading and read columns by name.
 - **Test on the emulator with a copy of the note.** Never use the note in his vault for testing.
 - **Don't edit the note on the Mac while the phone may be changing it.** On 1 Nov 2026 a Mac edit and a phone edit landed together and Obsidian Sync kept both copies of the table. `NoteTable.damage` now makes the app stop rather than read or write a doubled table. If it happens again, compare the two copies, keep any rows that exist in only one, and put back a single table.
+- **The phone's copy of the note only catches up while Obsidian is open on the phone.** The app writes into the phone's copy whether or not it's up to date. After any Mac edit, Richie should open Obsidian on the phone and let it sync before logging. Otherwise Sync merges the phone's old copy with the Mac's, and whatever the Mac edit removed comes back. That's how the broken 1 November row, fixed on the Mac on 3 Nov 2026, was back by 8 Nov (removed again on 28 Nov).
 
 ## Building, testing and shipping
 
@@ -21,7 +22,7 @@ Read `README.md` for how the app works and `docs/why.md` for why it is built thi
 - Before publishing, check the app file holds no key: `unzip -p "What to Wear.apk" 'classes*.dex' | LC_ALL=C grep -a -c -E "sk-(proj-)?[A-Za-z0-9_-]{20,}"` must print 0.
 - Also replace `What to Wear.apk` in his Google Drive in place, as a backup for fresh installs. Don't upload a second copy.
 - Install builds onto the emulator with `adb -s emulator-5554 install -r`, not `build-and-install.sh`, unless Richie asks for his phone: the script installs on whatever is plugged in, which could be his phone.
-- Emulator: `$ANDROID_HOME/emulator/emulator -avd Pixel8a_test`. Before starting or stopping it, check whether it's already running (`pgrep -fl qemu`). If Richie started it, install onto it with `adb install -r` and leave it running. It has no Wi-Fi location, so give it one with `adb emu geo fix -122.4194 37.7749`.
+- Emulator: `$ANDROID_HOME/emulator/emulator -avd Pixel8a_test`. Before starting or stopping it, check whether it's already running (`pgrep -fl qemu`). If Richie started it, install onto it with `adb install -r` and leave it running. It has no Wi-Fi location, so give it one with `adb emu geo fix -122.4194 37.7749`. If the app on the emulator says it can't find the weather service, start the emulator with `-dns-server 192.168.1.1,8.8.8.8`: on 28 Nov 2026 the Mac's first address-lookup server was an IPv6 one the emulator can't use.
 
 ## Merging and releasing
 
